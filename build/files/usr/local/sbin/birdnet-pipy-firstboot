@@ -1,0 +1,53 @@
+#!/bin/bash
+# One-time setup on a BirdNET-PiPy image's first boot.
+#
+# The image already holds a complete install (Docker, the app, its images),
+# made for the placeholder `pi` account. On first boot Raspberry Pi OS renames
+# that account (UID 1000) to the user chosen in Imager or the console wizard,
+# and moves its home with it. This re-runs the app's own installer from the
+# moved checkout, so everything tied to the user name and the hardware is
+# written by the app repo's install logic: the service file, sudoers, groups,
+# swap and GPU memory for this Pi's RAM. --skip-build keeps it offline: the
+# images are already on the card.
+
+set -euo pipefail
+
+STATE_DIR=/var/lib/birdnet-pipy-image
+log() { echo "[birdnet-pipy-firstboot] $*"; }
+
+# cloud-init applies the Imager settings (user, hostname, packages). Its
+# status is "degraded" on stock Pi OS (a harmless missing-module warning), so
+# only wait for it, don't judge it.
+log "Waiting for cloud-init to finish..."
+cloud-init status --wait >/dev/null 2>&1 || true
+
+# The rename is done once userconfig is disabled: cancel-rename does that
+# both after Imager's cloud-init settings and after the console wizard, which
+# waits for someone at a keyboard.
+if systemctl is-enabled --quiet userconfig.service 2>/dev/null; then
+    log "Waiting for the user account to be set up (Imager settings or the console wizard)..."
+    while systemctl is-enabled --quiet userconfig.service 2>/dev/null; do
+        sleep 10
+    done
+fi
+
+user=$(getent passwd 1000 | cut -d: -f1)
+home=$(getent passwd 1000 | cut -d: -f6)
+repo="$home/BirdNET-PiPy"
+
+if [ ! -f "$repo/install.sh" ]; then
+    log "No BirdNET-PiPy checkout at $repo"
+    exit 1
+fi
+
+# TEMPORARY until the app's install.sh fix (BirdNET-PiPy 539b91b on dev) ships on main:
+# git refuses root access to the user-owned checkout without sudo's SUDO_UID
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$repo"
+log "Configuring BirdNET-PiPy for $user ($repo)"
+bash "$repo/install.sh" --unattended --user "$user" --skip-build
+
+mkdir -p "$STATE_DIR"
+date -Is > "$STATE_DIR/firstboot-done"
+systemctl disable birdnet-pipy-firstboot.service
+systemctl start --no-block birdnet-pipy.service
+log "Done; BirdNET-PiPy is starting"

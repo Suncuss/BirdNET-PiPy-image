@@ -1,0 +1,19 @@
+[Unit]
+Description=BirdNET-PiPy first-boot setup
+After=docker.service
+Wants=docker.service
+ConditionPathExists=!/var/lib/birdnet-pipy-image/firstboot-done
+
+# Type=simple, not oneshot: the script waits for cloud-init and the user
+# rename, and cloud-final runs after multi-user.target, so a oneshot in
+# multi-user.target would wait on itself.
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/birdnet-pipy-firstboot
+Restart=on-failure
+RestartSec=60
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

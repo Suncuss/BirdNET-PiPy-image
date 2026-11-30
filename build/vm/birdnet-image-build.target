@@ -1,0 +1,9 @@
+# Boot target for the image build VM only (systemd.unit= on the kernel
+# command line). It brings up just the base system, the network and the
+# build, so none of Raspberry Pi OS's first-boot services run: cloud-init,
+# the user rename and SSH key generation stay for the user's first boot.
+[Unit]
+Description=BirdNET-PiPy image build
+Requires=basic.target birdnet-image-build.service
+After=basic.target
+AllowIsolate=yes

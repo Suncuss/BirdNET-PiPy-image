@@ -1,0 +1,11 @@
+[Unit]
+Description=Install BirdNET-PiPy into the image
+Wants=network-online.target
+After=network-online.target basic.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/birdnet-image-build/build.sh
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=3h
