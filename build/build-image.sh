@@ -79,14 +79,15 @@ grep -qw resize "$MNT/boot/firmware/cmdline.txt" || { echo "Base image has no fi
 # first boot, a Zero 2W runs its whole first session ~48MB short. The installer
 # skips a config.txt that has any gpu_mem line, so cover the Pi 3 family here
 # too. The comment is the installer's marker: uninstall.sh removes it and the
-# line after it.
+# line after it. It also strips a trailing [all], so end on a comment: settings
+# added later must not land in [pi3].
 {
     for board in pi02 pi3; do
         printf '\n[%s]\n' "$board"
         echo "# BirdNET-PiPy: headless low-RAM device, reclaim GPU memory for the OS"
         echo "gpu_mem=16"
     done
-    printf '\n[all]\n'
+    printf '\n[all]\n# Settings below apply to every board\n'
 } >> "$MNT/boot/firmware/config.txt"
 
 cp -a "$MNT/etc/machine-id" "$WORK/machine-id"
