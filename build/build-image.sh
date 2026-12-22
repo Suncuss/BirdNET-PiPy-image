@@ -75,6 +75,20 @@ losetup -d "$LOOP"; LOOP=""
 attach
 grep -qw resize "$MNT/boot/firmware/cmdline.txt" || { echo "Base image has no first-boot resize flag" >&2; exit 1; }
 
+# gpu_mem only takes effect at boot, so if the installer adds it during the
+# first boot, a Zero 2W runs its whole first session ~48MB short. The installer
+# skips a config.txt that has any gpu_mem line, so cover the Pi 3 family here
+# too. The comment is the installer's marker: uninstall.sh removes it and the
+# line after it.
+{
+    for board in pi02 pi3; do
+        printf '\n[%s]\n' "$board"
+        echo "# BirdNET-PiPy: headless low-RAM device, reclaim GPU memory for the OS"
+        echo "gpu_mem=16"
+    done
+    printf '\n[all]\n'
+} >> "$MNT/boot/firmware/config.txt"
+
 cp -a "$MNT/etc/machine-id" "$WORK/machine-id"
 cp -a "$MNT/etc/resolv.conf" "$WORK/resolv.conf"
 [ ! -e "$MNT/var/swap" ] || touch "$WORK/had-var-swap"
