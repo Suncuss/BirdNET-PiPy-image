@@ -32,10 +32,21 @@ script and the first-boot service are here; hardware testing comes next.
 4. **Updates happen in-app**, like any other install. The image only needs
    rebuilding for a new Raspberry Pi OS base, or to keep new installs from
    starting far behind.
-5. Images will be published as GitHub Release assets here, with a repository
-   JSON that Imager can load (App Options → Content Repository, or
-   `rpi-imager --repo <url>`). Applying for the official Imager list comes
-   after a few releases have held up.
+5. **Imager needs a manifest to offer its settings.** A file picked with
+   "Use custom" gets no customisation step, so the card would boot with no
+   user, no Wi-Fi and no SSH. The build also writes
+   `<name>.rpi-imager-manifest`, a repository JSON declaring the image as
+   Raspberry Pi OS style (`init_format: cloudinit-rpi`, with
+   `user_required`). Opened in Imager, it lists BirdNET-PiPy with the same
+   steps as Raspberry Pi OS: hostname, user and password, Wi-Fi, SSH,
+   timezone. Where releases get hosted is still open; applying for the
+   official Imager list comes after a few releases have held up.
+
+The image sets Docker to its older `overlay2` storage
+(`build/files/etc/docker/daemon.json`). The newer default also keeps a
+compressed copy of every layer, which adds about 510 MB to the download and
+the card. Switching a flashed station to the newer one hides its Docker images
+until they're downloaded again.
 
 Per-station secrets (login, session, media and share-link keys) are created
 in `data/` the first time the app runs. The build never runs the app, and
@@ -58,6 +69,36 @@ first-boot work (cloud-init, the user rename, SSH host keys, the resize) never
 runs during the build; the build-only target leaves it for the real first
 boot. `deploy/<name>.img.changes.txt` lists every file the build touched
 outside the expected bulk, for review.
+
+To test app code that isn't published, bake a local checkout instead. The VM
+builds the Docker images from that branch's last commit, so nothing has to be
+pushed:
+
+```bash
+sudo APP_SOURCE=../BirdNET-PiPy APP_BRANCH=dev IMAGE_NAME=birdnet-pipy-dev \
+    build/build-image.sh 2026-10-06-raspios-trixie-arm64-lite.img.xz deploy
+```
+
+A station flashed with it will offer an "update" to the released version,
+because GitHub doesn't know its commit. Taking it replaces the test code.
+
+## Flashing
+
+Open the manifest in Raspberry Pi Imager 2.x: double-click
+`<name>.rpi-imager-manifest`, or App Options → Content Repository → Edit →
+Use custom file (or URL), or `rpi-imager --repo <file or url>`. Then pick
+the device, choose **BirdNET-PiPy** and fill in the settings.
+
+The manifest's `url` says where Imager reads the image from. By default it is
+the image's path on the build machine. To flash a copy elsewhere, regenerate
+it (this hashes the image, about a minute):
+
+```bash
+build/make-manifest.py deploy/<name>.img.xz --local-dir /Users/you/Downloads  # a copy on the flashing machine
+build/make-manifest.py deploy/<name>.img.xz --base-url https://…/     # once it's hosted
+```
+
+`IMAGE_BASE_URL=https://…/` on `build-image.sh` does the same at build time.
 
 ## Versioning
 

@@ -9,9 +9,16 @@
 # which re-points the install at the user chosen in Imager.
 #
 # Usage: sudo build/build-image.sh BASE.img.xz [OUT_DIR]
-# Env:   APP_BRANCH (main)  GROW_MB (6144: room for the install, trimmed after)
+# Env:   APP_BRANCH (main)
+#        APP_SOURCE (a local app checkout: bake APP_BRANCH's last commit from
+#        there and build its Docker images in the VM, for testing code that
+#        isn't published. Unset: install from GitHub with published images)
+#        GROW_MB (6144, or 12288 with APP_SOURCE: room for the install,
+#        trimmed after)
 #        HEADROOM_MB (256: free space left in the shrunk filesystem)
 #        IMAGE_NAME (birdnet-pipy-YYYY-MM-DD)
+#        IMAGE_BASE_URL (where the .img.xz will be published, for the Imager
+#        manifest; unset: the manifest points at the local file)
 #        KERNEL_DIR, VM_CPUS, VM_MEMORY (see test/vm/boot.sh)
 # Needs: root, an arm64 host with KVM (Pi 5), qemu, e2fsprogs, sfdisk, xz,
 #        and test/vm/build-kernel.sh run once.
@@ -21,6 +28,13 @@ set -euo pipefail
 BASE="${1:?usage: sudo build/build-image.sh BASE.img.xz [OUT_DIR]}"
 OUT="${2:-deploy}"
 APP_BRANCH="${APP_BRANCH:-main}"
+APP_SOURCE="${APP_SOURCE:-}"
+if [ -n "$APP_SOURCE" ]; then
+    APP_SOURCE="$(cd "$APP_SOURCE" && pwd)"
+    # Building the images needs space for the build cache, and RAM for npm
+    GROW_MB="${GROW_MB:-12288}"
+    export VM_MEMORY="${VM_MEMORY:-3072}"
+fi
 GROW_MB="${GROW_MB:-6144}"
 HEADROOM_MB="${HEADROOM_MB:-256}"
 
@@ -104,6 +118,16 @@ install -d "$MNT/usr/local/lib/birdnet-image-build" "$MNT/var/lib/birdnet-image-
 install -m 755 "$HERE/vm/build.sh" "$MNT/usr/local/lib/birdnet-image-build/build.sh"
 echo "APP_BRANCH=$APP_BRANCH" > "$MNT/usr/local/lib/birdnet-image-build/env"
 
+if [ -n "$APP_SOURCE" ]; then
+    log "Baking $APP_BRANCH from $APP_SOURCE"
+    checkout="$MNT/home/pi/BirdNET-PiPy"
+    # Committed code only, as a shallow clone like the installer's own.
+    # origin is the public repo, so in-app updates work as usual.
+    git clone -q --depth 1 -b "$APP_BRANCH" "file://$APP_SOURCE" "$checkout"
+    git -C "$checkout" remote set-url origin https://github.com/Suncuss/BirdNET-PiPy.git
+    chown -R 1000:1000 "$checkout"
+fi
+
 # A machine-id for the build boot only: an "uninitialized" one would make
 # that boot systemd's first boot (presets, ConditionFirstBoot units)
 tr -d - < /proc/sys/kernel/random/uuid > "$MNT/etc/machine-id"
@@ -139,6 +163,8 @@ rm -f "$MNT"/var/lib/systemd/timers/stamp-*
 [ -e "$WORK/had-var-swap" ] || rm -f "$MNT/var/swap"
 rm -rf "$MNT"/var/log/journal/*
 rm -f "$MNT"/var/cache/apt/*.bin "$MNT"/var/cache/apt/archives/*.deb
+# ~28MB of the download; the next apt update fetches them again
+rm -rf "$MNT"/var/lib/apt/lists/*
 rm -rf "$MNT"/var/lib/NetworkManager/*
 mv "$MNT/var/log/birdnet-pipy-install.log" "$MNT/var/log/birdnet-pipy-image-build.log"
 
@@ -152,13 +178,16 @@ if [ -n "$unexpected" ]; then
     exit 1
 fi
 
+app_version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$APP/data/version.json")
 cat > "$MNT/etc/birdnet-pipy-image" <<EOF
 IMAGE=$NAME
 BASE_IMAGE=$(basename "$BASE")
 APP_BRANCH=$app_branch
 APP_COMMIT=$app_commit
+APP_VERSION=$app_version
 BUILT=$(date -Is)
 EOF
+cp "$MNT/etc/birdnet-pipy-image" "$IMG.info"
 
 # Everything else the build touched, for review: the expected bulk (packages,
 # Docker storage, the checkout) is filtered out
@@ -191,6 +220,12 @@ truncate -s $(( (start + sectors) * 512 )) "$IMG"
 log "Compressing"
 xz -T0 -6 -f -k "$IMG"
 (cd "$OUT" && sha256sum "$NAME.img.xz" > "$NAME.img.xz.sha256")
+
+# The Imager manifest: what brings back Imager's customisation steps (user,
+# Wi-Fi, SSH). IMAGE_BASE_URL is where the .img.xz will be downloaded from;
+# without it the manifest points at the local file.
+log "Writing the Imager manifest"
+"$HERE/make-manifest.py" "$IMG.xz" ${IMAGE_BASE_URL:+--base-url "$IMAGE_BASE_URL"}
 
 log "Done: $OUT/$NAME.img.xz ($(du -h "$OUT/$NAME.img.xz" | cut -f1); $(du -h --apparent-size "$IMG" | cut -f1) unpacked)"
 log "App: $app_branch $app_commit"

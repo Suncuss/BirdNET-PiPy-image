@@ -17,31 +17,46 @@ finish() {
     exit 0
 }
 
-# TEMPORARY until the app's install.sh fix (BirdNET-PiPy 539b91b on dev) ships on main:
-# git refuses root access to the user-owned checkout without sudo's SUDO_UID
-export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="/home/pi/BirdNET-PiPy"
-
 log "Waiting for the network..."
 for _ in $(seq 60); do
     curl -fsS --max-time 5 -o /dev/null https://github.com && break
     sleep 5
 done
 
+APP=/home/pi/BirdNET-PiPy
 log "Installing BirdNET-PiPy ($APP_BRANCH) for pi"
-if ! curl -fsSL "https://raw.githubusercontent.com/Suncuss/BirdNET-PiPy/$APP_BRANCH/install.sh" \
-        | bash -s -- --unattended --user pi --branch "$APP_BRANCH"; then
-    finish "failed: install.sh"
+if [ -d "$APP/.git" ]; then
+    # build-image.sh baked a local checkout (APP_SOURCE): the installer builds
+    # the Docker images here, since a test branch has no published ones
+    bash "$APP/install.sh" --unattended --user pi --branch "$APP_BRANCH" \
+        || finish "failed: install.sh"
+    want="Application built successfully"
+    # Drop the build cache; the images themselves stay
+    docker builder prune -af
+    docker image prune -f
+    rm -rf /home/pi/.docker
+else
+    curl -fsSL "https://raw.githubusercontent.com/Suncuss/BirdNET-PiPy/$APP_BRANCH/install.sh" \
+        | bash -s -- --unattended --user pi --branch "$APP_BRANCH" \
+        || finish "failed: install.sh"
+    # Published code gets published images, never a local build: one built in
+    # this VM would work, but a failed pull means the release isn't ready
+    want="Images pulled successfully"
 fi
+docker images
 
-# Pre-built images, never a local build: an image built in this VM would
-# work, but a failed pull means the release isn't ready to bake
-if ! grep -q "Images pulled successfully" /var/log/birdnet-pipy-install.log; then
-    finish "failed: images were not pulled from the registry"
+# files/etc/docker/daemon.json: the newer containerd store also keeps every
+# layer compressed, ~510MB more to download
+driver=$(docker info -f '{{.Driver}}')
+[ "$driver" = overlay2 ] || finish "failed: Docker uses $driver, not overlay2"
+
+if ! grep -qE "$want" /var/log/birdnet-pipy-install.log; then
+    finish "failed: no Docker images ($want)"
 fi
 
 # First boot re-enables it once the service file names the real user
 systemctl disable birdnet-pipy.service
 systemctl stop docker.service docker.socket containerd.service
 
-commit=$(git -c safe.directory="*" -C /home/pi/BirdNET-PiPy rev-parse HEAD)
+commit=$(git -c safe.directory="*" -C "$APP" rev-parse HEAD)
 finish "ok $APP_BRANCH $commit"

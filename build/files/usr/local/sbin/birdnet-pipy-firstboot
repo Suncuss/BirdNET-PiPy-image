@@ -40,9 +40,6 @@ if [ ! -f "$repo/install.sh" ]; then
     exit 1
 fi
 
-# TEMPORARY until the app's install.sh fix (BirdNET-PiPy 539b91b on dev) ships on main:
-# git refuses root access to the user-owned checkout without sudo's SUDO_UID
-export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$repo"
 log "Configuring BirdNET-PiPy for $user ($repo)"
 bash "$repo/install.sh" --unattended --user "$user" --skip-build
 
