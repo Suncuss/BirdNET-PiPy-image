@@ -3,8 +3,9 @@
 A flashable Raspberry Pi OS image for [BirdNET-PiPy](https://github.com/Suncuss/BirdNET-PiPy),
 meant to be installable straight from Raspberry Pi Imager.
 
-**Status: in development.** There is no image to download yet. The build
-script and the first-boot service are here; hardware testing comes next.
+**Status: pre-release.** Images are on the
+[Releases page](https://github.com/Suncuss/BirdNET-PiPy-image/releases). To
+flash one, see [Flashing](#flashing).
 
 ## How it works
 
@@ -39,8 +40,12 @@ script and the first-boot service are here; hardware testing comes next.
    Raspberry Pi OS style (`init_format: cloudinit-rpi`, with
    `user_required`). Opened in Imager, it lists BirdNET-PiPy with the same
    steps as Raspberry Pi OS: hostname, user and password, Wi-Fi, SSH,
-   timezone. Where releases get hosted is still open; applying for the
-   official Imager list comes after a few releases have held up.
+   timezone.
+
+The image installs Debian security updates by itself every day
+(`unattended-upgrades`). Docker, Raspberry Pi's own packages and the app are
+not part of that: the app is updated from its web page. It never reboots by
+itself.
 
 The image sets Docker to its older `overlay2` storage
 (`build/files/etc/docker/daemon.json`). The newer default also keeps a
@@ -101,6 +106,27 @@ build/make-manifest.py deploy/<name>.img.xz --base-url https://…/     # once i
 `IMAGE_BASE_URL=https://…/` on `build-image.sh` does the same at build time.
 
 ## Versioning
+
+Images are attached to GitHub Releases here, tagged with the app version
+(2 GiB limit per file). `imager/os_list.json` is the list Raspberry Pi Imager
+reads, so its image must be downloadable **before** the file is pushed:
+
+1. Build from `main` with the release's URL:
+   ```bash
+   sudo IMAGE_NAME=birdnet-pipy-X.Y.Z \
+     IMAGE_BASE_URL=https://github.com/Suncuss/BirdNET-PiPy-image/releases/download/vX.Y.Z/ \
+     build/build-image.sh work/base/<raspios-lite>.img.xz deploy
+   ```
+2. Run the VM test, then flash a real Pi.
+3. Create the release with the `.img.xz`, `.sha256` and manifest.
+4. Write the list, then commit and push it:
+   ```bash
+   build/make-manifest.py deploy/birdnet-pipy-X.Y.Z.img.xz \
+     --base-url https://github.com/Suncuss/BirdNET-PiPy-image/releases/download/vX.Y.Z/ \
+     --sublist imager/os_list.json
+   ```
+
+Keep old releases: Imager may cache the previous list for a while.
 
 Tag image releases **in this repo only**. The Home Assistant add-on finds new
 app versions by parsing tag names in the app repo, and a tag like

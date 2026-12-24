@@ -23,6 +23,12 @@ for _ in $(seq 60); do
     sleep 5
 done
 
+# Debian security updates (settings: files/etc/apt/apt.conf.d/20auto-upgrades)
+apt-get update || finish "failed: apt-get update"
+DEBIAN_FRONTEND=noninteractive apt-get install -y \
+    -o Dpkg::Options::=--force-confold unattended-upgrades \
+    || finish "failed: unattended-upgrades"
+
 APP=/home/pi/BirdNET-PiPy
 log "Installing BirdNET-PiPy ($APP_BRANCH) for pi"
 if [ -d "$APP/.git" ]; then

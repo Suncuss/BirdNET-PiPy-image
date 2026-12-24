@@ -15,6 +15,8 @@ Usage: build/make-manifest.py IMAGE.img.xz [--url URL | --base-url URL | --local
   --local-dir  the directory the .img.xz will be in on the computer running
                Imager, for a manifest that flashes a local copy
   (default)    the image's own path on this machine
+  --sublist    also write the list the official Imager repository reads
+               (imager/os_list.json); needs --url or --base-url
 
 Reads IMAGE.img.info (written by build-image.sh) for the app version and the
 build date. Schema: https://github.com/raspberrypi/rpi-imager/blob/main/doc/schema-notes.md
@@ -29,7 +31,7 @@ import subprocess
 import sys
 import urllib.parse
 
-ICON = "https://raw.githubusercontent.com/Suncuss/BirdNET-PiPy/main/frontend/public/default_bird.png"
+ICON = "https://raw.githubusercontent.com/Suncuss/BirdNET-PiPy-image/main/imager/icon.png"
 WEBSITE = "https://github.com/Suncuss/BirdNET-PiPy"
 
 # Imager's device picker, copied from the official repository
@@ -82,7 +84,10 @@ def main():
     where.add_argument("--base-url")
     where.add_argument("--local-dir")
     ap.add_argument("--out", type=pathlib.Path, help="default: next to the image")
+    ap.add_argument("--sublist", type=pathlib.Path)
     args = ap.parse_args()
+    if args.sublist and not (args.url or args.base_url):
+        ap.error("--sublist needs --url or --base-url")
 
     image = args.image.resolve()
     if not image.name.endswith(".img.xz"):
@@ -131,6 +136,7 @@ def main():
         # Raspberry Pi OS's own format: Imager writes cloud-init user-data and
         # network-config to the boot partition, as it does for Pi OS itself
         "init_format": "cloudinit-rpi",
+        "architecture": "armv8",
         "devices": ["pi5-64bit", "pi4-64bit", "pi3-64bit"],
         # user_required: the first-boot install waits for the user Imager
         # creates; without one, the image needs a keyboard and screen
@@ -141,6 +147,10 @@ def main():
     out = args.out or image.with_name(stem + ".rpi-imager-manifest")
     out.write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"{out}  ({url})")
+    if args.sublist:
+        # Imager's own list supplies the device picker
+        args.sublist.write_text(json.dumps({"os_list": [entry]}, indent=2) + "\n")
+        print(args.sublist)
 
 
 if __name__ == "__main__":

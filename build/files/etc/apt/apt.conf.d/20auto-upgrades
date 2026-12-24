@@ -1,0 +1,5 @@
+// Install Debian security updates daily. What counts is set in
+// 50unattended-upgrades: Debian's own archives, not Docker's or
+// Raspberry Pi's, and no automatic reboot.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
