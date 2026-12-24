@@ -1,0 +1,27 @@
+{
+  "os_list": [
+    {
+      "name": "BirdNET-PiPy",
+      "description": "Raspberry Pi OS Lite (64-bit) with BirdNET-PiPy 0.8.15 installed. Opens the setup wizard on first boot.",
+      "icon": "https://raw.githubusercontent.com/Suncuss/BirdNET-PiPy-image/main/imager/icon.png",
+      "website": "https://github.com/Suncuss/BirdNET-PiPy",
+      "url": "https://github.com/Suncuss/BirdNET-PiPy-image/releases/download/v0.8.15/birdnet-pipy-0.8.15.img.xz",
+      "extract_size": 5691670528,
+      "extract_sha256": "eec7073e4ad33305669a6f07920c338eea1663b28fccfc4ab51cff9a5a2371a9",
+      "image_download_size": 1608996428,
+      "image_download_sha256": "ff9f64271d4c86f17832b4ce22872786153c78a9d3a9e5b1866acbccf3130147",
+      "release_date": "2026-12-24",
+      "init_format": "cloudinit-rpi",
+      "architecture": "armv8",
+      "devices": [
+        "pi5-64bit",
+        "pi4-64bit",
+        "pi3-64bit"
+      ],
+      "capabilities": [
+        "rpi_connect",
+        "user_required"
+      ]
+    }
+  ]
+}
